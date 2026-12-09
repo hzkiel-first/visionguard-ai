@@ -1,0 +1,44 @@
+# Render Blueprint (Infrastructure as Code) — Free Tier Cloud Deployment
+# Deploy at https://dashboard.render.com -> Blueprints -> New Blueprint Instance
+databases:
+  - name: visionguard-db
+    databaseName: visionguard
+    user: visionguard_user
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: visionguard-ai-dashboard
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install --upgrade pip && pip install -r requirements-cloud.txt
+    startCommand: python wsgi.py
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: EDGE_API_KEY
+        generateValue: true
+      - key: CLOUD_DASHBOARD_ONLY
+        value: "1"
+      - key: FORCE_HTTPS
+        value: "1"
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: FLASK_HOST
+        value: "0.0.0.0"
+      - key: WSGI_THREADS
+        value: "8"
+      - key: LOG_LEVEL
+        value: "INFO"
+      - key: BACKUP_CHECK_INTERVAL_SEC
+        value: "3600"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: visionguard-db
+          property: connectionString

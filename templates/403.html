@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set active_page = 'forbidden' %}
+
+{% block title %}Access Denied | AI Human Recognition System{% endblock %}
+{% block page_title %}Access Denied (403){% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">403 Forbidden</li>
+{% endblock %}
+
+{% block content %}
+  <div class="surface-card p-5 text-center mx-auto" style="max-width: 560px;">
+    <div class="kpi-icon-box badge-soft-danger mx-auto mb-3" style="width: 64px; height: 64px; font-size: 1.7rem;">
+      <i class="fa-solid fa-lock"></i>
+    </div>
+    <h2 class="h4 fw-bold mb-2">Insufficient Role Permissions</h2>
+    <p class="text-body-secondary mb-3">
+      Your current role (<strong>{{ current_role|default('Viewer') }}</strong>) does not permit this operation.
+      Required role: <strong>{{ required_roles|default('Administrator') }}</strong>.
+    </p>
+    <p class="small text-body-secondary mb-4">This authorization event has been recorded in the security audit log.</p>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-primary">
+      <i class="fa-solid fa-arrow-left me-1"></i>Return to Dashboard
+    </a>
+  </div>
+{% endblock %}

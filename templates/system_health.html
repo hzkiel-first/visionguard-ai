@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% set active_page = 'system_health' %}
+
+{% block title %}System Health &amp; Administration | AI Human Recognition System{% endblock %}
+{% block page_title %}System Health, Backups &amp; Audit Console{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">System Health</li>
+{% endblock %}
+
+{% block content %}
+  {% set hm = health|default({}) %}
+  {% set sched = scheduler|default({}) %}
+  {% set counts = hm.get('table_counts', {}) %}
+  {% set models = hm.get('models', {}) %}
+
+  <!-- Infrastructure & AI Health KPIs -->
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #2563eb;">
+        <div class="kpi-label">CPU Utilization</div>
+        <div class="kpi-value">{{ hm.get('cpu_pct', 0) }}%</div>
+        <div class="kpi-sub">Host compute load</div>
+      </div>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #0891b2;">
+        <div class="kpi-label">Memory Usage</div>
+        <div class="kpi-value">{{ hm.get('ram_pct', 0) }}%</div>
+        <div class="kpi-sub">{{ hm.get('ram_used_gb', 0) }} / {{ hm.get('ram_total_gb', 0) }} GB (App: {{ hm.get('process_mem_mb', 0) }} MB)</div>
+      </div>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #059669;">
+        <div class="kpi-label">Disk Utilization</div>
+        <div class="kpi-value">{{ hm.get('disk_pct', 0) }}%</div>
+        <div class="kpi-sub">{{ hm.get('disk_free_gb', 0) }} GB free</div>
+      </div>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #7c3aed;">
+        <div class="kpi-label">{{ hm.get('db_backend', 'SQLite') }} Database</div>
+        <div class="kpi-value">{{ hm.get('db_size_kb', 0) }} KB</div>
+        <div class="kpi-sub">{{ counts.get('employees', 0) }} staff &middot; {{ counts.get('audit_logs', 0) }} audit rows</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Engine Readiness & Database Backup Scheduler -->
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-xl-5">
+      <div class="surface-card h-100">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-microchip text-primary"></i>
+            <span>AI Models &amp; Database Table Health</span>
+          </h2>
+        </div>
+        <div class="p-3 d-flex flex-column gap-3">
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge rounded-pill {{ 'badge-soft-success' if models.get('yolo_present') else 'badge-soft-danger' }} px-3 py-2">
+              YOLOv8n: {{ 'READY' if models.get('yolo_present') else 'MISSING' }}
+            </span>
+            <span class="badge rounded-pill {{ 'badge-soft-success' if models.get('lbph_present') else 'badge-soft-warning' }} px-3 py-2">
+              LBPH Trainer: {{ 'LOADED' if models.get('lbph_present') else 'UNTRAINED' }}
+            </span>
+            <span class="badge rounded-pill {{ 'badge-soft-success' if models.get('label_map_present') else 'badge-soft-warning' }} px-3 py-2">
+              Label Map: {{ 'READY' if models.get('label_map_present') else 'MISSING' }}
+            </span>
+            <span class="badge rounded-pill badge-soft-info px-3 py-2">
+              Anti-Spoofing: ACTIVE
+            </span>
+          </div>
+
+          <div class="table-responsive border rounded-3">
+            <table class="table corporate-table table-sm mb-0">
+              <thead>
+                <tr><th>{{ hm.get('db_backend', 'SQLite') }} Table</th><th class="text-end">Rows</th></tr>
+              </thead>
+              <tbody>
+                {% for tbl, cnt in counts.items() %}
+                  <tr>
+                    <td class="fw-semibold"><code>{{ tbl }}</code></td>
+                    <td class="text-end fw-semibold-num">{{ cnt }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Backup Scheduler & Restore Panel -->
+    <div class="col-12 col-xl-7">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-database text-success"></i>
+            <span>Database Backup Scheduler</span>
+          </h2>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge rounded-pill {{ 'badge-soft-success' if sched.get('running') else 'badge-soft-warning' }}">
+              Scheduler: {{ 'RUNNING' if sched.get('running') else 'STANDBY' }} ({{ sched.get('interval_hours', 24) }}h)
+            </span>
+            {% if can_admin_system|default(False) %}
+              <form method="POST" action="{{ url_for('trigger_backup') }}" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                  <i class="fa-solid fa-floppy-disk me-1"></i>Backup Now
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+        <div class="p-3 flex-grow-1 d-flex flex-column gap-3">
+          <div class="small text-body-secondary d-flex flex-wrap justify-content-between gap-2">
+            <span>Last Run: <strong>{{ sched.get('last_run') or 'Pending' }}</strong></span>
+            <span>Next Check: <strong>{{ sched.get('next_run') or 'Scheduled' }}</strong></span>
+          </div>
+
+          <div class="table-responsive border rounded-3">
+            <table class="table corporate-table table-sm align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Backup File</th>
+                  <th>Modified</th>
+                  <th>Size</th>
+                  {% if can_admin_system|default(False) %}<th class="text-end">Actions</th>{% endif %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for b in sched.get('backups', [])[:8] %}
+                  <tr>
+                    <td class="small fw-semibold"><code>{{ b.filename }}</code></td>
+                    <td class="small fw-semibold-num">{{ b.modified }}</td>
+                    <td class="small fw-semibold-num">{{ b.size_kb }} KB</td>
+                    {% if can_admin_system|default(False) %}
+                      <td class="text-end text-nowrap">
+                        <a href="{{ url_for('download_backup', filename=b.filename) }}" class="btn btn-sm btn-outline-primary me-1" title="Download">
+                          <i class="fa-solid fa-download"></i>
+                        </a>
+                        <form method="POST" action="{{ url_for('restore_backup') }}" class="d-inline" onsubmit="return confirm('Restore database from {{ b.filename }}? A pre-restore snapshot will be saved automatically.');">
+                          <input type="hidden" name="backup_filename" value="{{ b.filename }}" />
+                          <button type="submit" class="btn btn-sm btn-outline-warning" title="Restore">
+                            <i class="fa-solid fa-rotate-left"></i>
+                          </button>
+                        </form>
+                      </td>
+                    {% endif %}
+                  </tr>
+                {% else %}
+                  <tr>
+                    <td colspan="4" class="text-center py-3 text-body-secondary small">
+                      No backup files found yet. Click <strong>Backup Now</strong> to create one.
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Role-Based User Management (Administrator Only) -->
+  {% if can_admin_system|default(False) %}
+    <div class="surface-card mb-4">
+      <div class="surface-card-header">
+        <h2 class="surface-card-title">
+          <i class="fa-solid fa-user-lock text-primary"></i>
+          <span>Role-Based User Accounts</span>
+        </h2>
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createUserModal">
+          <i class="fa-solid fa-user-plus me-1"></i>Create User
+        </button>
+      </div>
+      <div class="table-responsive">
+        <table class="table corporate-table align-middle">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Password Status</th>
+              <th>Last Login</th>
+              <th class="text-end">Reset Password</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users|default([]) %}
+              <tr>
+                <td class="fw-semibold">{{ u.username }}</td>
+                <td>
+                  <span class="badge rounded-pill {{ 'badge-soft-danger' if u.role == 'Administrator' else ('badge-soft-warning' if u.role == 'Security Officer' else 'badge-soft-info') }}">
+                    {{ u.role }}
+                  </span>
+                </td>
+                <td>
+                  {% if u.must_change_password %}
+                    <span class="badge badge-soft-warning rounded-pill">Change Required</span>
+                  {% else %}
+                    <span class="badge badge-soft-success rounded-pill">Active</span>
+                  {% endif %}
+                </td>
+                <td class="small fw-semibold-num">{{ u.last_login or 'Never' }}</td>
+                <td class="text-end">
+                  <form method="POST" action="{{ url_for('reset_user_password', user_id=u.id) }}" class="d-inline-flex gap-1 justify-content-end">
+                    <input type="password" name="temp_password" class="form-control form-control-sm" style="width: 170px;" placeholder="Temp strong password" minlength="8" required />
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">Reset</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Audit Log Viewer -->
+  <div class="surface-card">
+    <div class="surface-card-header" data-filter-table="#auditLogsTable" data-count-target="#auditVisibleCount">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-file-shield text-info"></i>
+        <span>System Audit Trail</span>
+        <span class="badge badge-soft-info rounded-pill ms-1" id="auditVisibleCount">{{ audit_logs|default([])|length }}</span>
+      </h2>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="search" class="form-control form-control-sm" style="width: 210px;" placeholder="Search actor, action, target..." data-filter-search />
+        {% if can_admin_system|default(False) %}
+          <a href="{{ url_for('export_audit_logs') }}" class="btn btn-sm btn-outline-success">
+            <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+          </a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table id="auditLogsTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Actor</th>
+            <th>Role</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in audit_logs|default([]) %}
+            <tr data-filter-row>
+              <td class="small fw-semibold-num text-nowrap">{{ log.date }} {{ log.time }}</td>
+              <td class="fw-semibold">{{ log.username }}</td>
+              <td class="small">{{ log.role }}</td>
+              <td><code>{{ log.action }}</code></td>
+              <td class="small">{{ log.target or '-' }}</td>
+              <td>
+                <span class="badge rounded-pill {{ 'badge-soft-success' if log.status == 'SUCCESS' else 'badge-soft-danger' }}">
+                  {{ log.status }}
+                </span>
+              </td>
+              <td class="small text-body-secondary">{{ log.details or '-' }}</td>
+            </tr>
+          {% endfor %}
+          <tr data-empty-row class="{% if audit_logs|default([])|length > 0 %}d-none{% endif %}">
+            <td colspan="7" class="text-center py-4 text-body-secondary">No audit log events recorded yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if can_admin_system|default(False) %}
+    <!-- Create User Modal -->
+    <div class="modal fade" id="createUserModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <form method="POST" action="{{ url_for('create_user') }}">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold">Create Console Account</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-3">
+                <label for="newUserUsername" class="form-label small fw-semibold">Username</label>
+                <input type="text" class="form-control" id="newUserUsername" name="username" minlength="3" required />
+              </div>
+              <div class="mb-3">
+                <label for="newUserRole" class="form-label small fw-semibold">Role</label>
+                <select id="newUserRole" name="role" class="form-select" required>
+                  {% for r in valid_roles|default(['Administrator', 'Security Officer', 'Viewer']) %}
+                    <option value="{{ r }}">{{ r }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="mb-0">
+                <label for="newUserPassword" class="form-label small fw-semibold">Temporary Password</label>
+                <input type="password" class="form-control" id="newUserPassword" name="password" minlength="8" required />
+                <div class="form-text">User will be forced to change this password on first login.</div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Create Account</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

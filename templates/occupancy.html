@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% set active_page = 'occupancy' %}
+
+{% block title %}Occupancy Monitoring | AI Human Recognition System{% endblock %}
+{% block page_title %}Facility Occupancy &amp; Flow Monitoring{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Occupancy Monitoring</li>
+{% endblock %}
+
+{% block content %}
+  {% set occ = occupancy_summary|default({}) %}
+  {% set current_occ = occ.get('current_occupancy', 0)|int %}
+  {% set entries = occ.get('total_entries', 0)|int %}
+  {% set exits = occ.get('total_exits', 0)|int %}
+  {% set peak_occ = occ.get('peak_occupancy', 0)|int %}
+  {% set known_in = occ.get('known_inside', 0)|int %}
+  {% set unknown_in = occ.get('unknown_inside', 0)|int %}
+  {% set cap_limit = capacity_limit|default(50)|int %}
+  {% set util_pct = ((current_occ / cap_limit) * 100)|round|int if cap_limit > 0 else 0 %}
+  {% set util_clamped = 100 if util_pct > 100 else util_pct %}
+  {% set events = occupancy_events|default([]) %}
+
+  <!-- Primary Occupancy Metrics -->
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #2563eb;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Current Occupancy</div>
+            <div class="kpi-value">{{ current_occ }}</div>
+            <div class="kpi-sub">Capacity limit: {{ cap_limit }} ({{ util_pct }}%)</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-primary">
+            <i class="fa-solid fa-people-group"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #059669;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Entry Count</div>
+            <div class="kpi-value text-success">{{ entries }}</div>
+            <div class="kpi-sub">Total boundary entries today</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-success">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #dc2626;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Exit Count</div>
+            <div class="kpi-value text-danger">{{ exits }}</div>
+            <div class="kpi-sub">Total boundary exits today</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-danger">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #7c3aed;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Peak Occupancy</div>
+            <div class="kpi-value" style="color: #7c3aed;">{{ peak_occ }}</div>
+            <div class="kpi-sub">Known: {{ known_in }} &middot; Unknown: {{ unknown_in }}</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-info">
+            <i class="fa-solid fa-chart-line"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Statistics Chart & Capacity Status -->
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-xl-8">
+      <div class="surface-card h-100">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-chart-area text-primary"></i>
+            <span>Daily Statistics &amp; Hourly Flow Trend</span>
+          </h2>
+          <span class="badge badge-soft-primary rounded-pill">{{ occ.get('date', 'Today') }}</span>
+        </div>
+        <div class="p-3">
+          <div style="height: 300px; position: relative;">
+            <canvas
+              id="occupancyHourlyChart"
+              data-labels='{{ (hourly_stats.labels if hourly_stats is defined and hourly_stats.labels is defined else ["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00"])|tojson }}'
+              data-entries='{{ (hourly_stats.entries if hourly_stats is defined and hourly_stats.entries is defined else [0,0,0,0,0,0,0,0,0,0])|tojson }}'
+              data-exits='{{ (hourly_stats.exits if hourly_stats is defined and hourly_stats.exits is defined else [0,0,0,0,0,0,0,0,0,0])|tojson }}'
+              data-occupancy='{{ (hourly_stats.occupancy if hourly_stats is defined and hourly_stats.occupancy is defined else [0,0,0,0,0,0,0,0,0,0])|tojson }}'
+            ></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-4">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-gauge text-info"></i>
+            <span>Facility Capacity &amp; Breakdown</span>
+          </h2>
+          <span class="badge rounded-pill {{ 'badge-soft-danger' if util_pct >= 90 else ('badge-soft-warning' if util_pct >= 80 else 'badge-soft-success') }}">
+            {{ 'NEAR LIMIT' if util_pct >= 80 else 'NORMAL' }}
+          </span>
+        </div>
+
+        <div class="p-4 flex-grow-1 d-flex flex-column justify-content-between gap-4">
+          <div>
+            <div class="d-flex justify-content-between align-items-baseline mb-2">
+              <span class="small fw-semibold text-body-secondary">Capacity Utilization</span>
+              <span class="h4 fw-bold mb-0 fw-semibold-num">{{ util_pct }}%</span>
+            </div>
+            <div class="progress" style="height: 12px;">
+              <div
+                class="progress-bar {{ 'bg-danger' if util_pct >= 90 else ('bg-warning' if util_pct >= 80 else 'bg-primary') }}"
+                role="progressbar"
+                style="width: {{ util_clamped }}%;"
+                aria-valuenow="{{ util_clamped }}"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              ></div>
+            </div>
+            <div class="d-flex justify-content-between small text-body-secondary mt-2">
+              <span>0 occupants</span>
+              <span>Warning: {{ (cap_limit * 0.8)|round|int }}</span>
+              <span>Max: {{ cap_limit }}</span>
+            </div>
+          </div>
+
+          <div class="d-flex flex-column gap-2">
+            <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-soft-success rounded-circle p-2"><i class="fa-solid fa-user-check"></i></span>
+                <div>
+                  <div class="small fw-semibold">Known Personnel Inside</div>
+                  <div class="small text-body-secondary">Verified via face recognition</div>
+                </div>
+              </div>
+              <span class="fs-4 fw-bold text-success fw-semibold-num">{{ known_in }}</span>
+            </div>
+
+            <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-soft-warning rounded-circle p-2"><i class="fa-solid fa-user-secret"></i></span>
+                <div>
+                  <div class="small fw-semibold">Unknown Visitors Inside</div>
+                  <div class="small text-body-secondary">Unrecognized entries</div>
+                </div>
+              </div>
+              <span class="fs-4 fw-bold text-warning fw-semibold-num">{{ unknown_in }}</span>
+            </div>
+
+            <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-soft-info rounded-circle p-2"><i class="fa-solid fa-arrows-left-right"></i></span>
+                <div>
+                  <div class="small fw-semibold">Net Daily Throughput</div>
+                  <div class="small text-body-secondary">Entries + Exits processed</div>
+                </div>
+              </div>
+              <span class="fs-4 fw-bold text-info fw-semibold-num">{{ entries + exits }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boundary Crossing Event Log -->
+  <div class="surface-card">
+    <div class="surface-card-header" data-filter-table="#occupancyEventsTable" data-count-target="#occupancyVisibleCount">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-door-open text-primary"></i>
+        <span>Daily Boundary Crossing Events</span>
+        <span class="badge badge-soft-primary rounded-pill ms-1" id="occupancyVisibleCount">{{ events|length }}</span>
+      </h2>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="search" class="form-control form-control-sm" style="width: 200px;" placeholder="Search person or track..." data-filter-search />
+        <select class="form-select form-select-sm" style="width: auto;" data-filter-attr="event-type" aria-label="Filter by Event Type">
+          <option value="ALL">All Events</option>
+          <option value="ENTRY">Entry</option>
+          <option value="EXIT">Exit</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-success" data-export-excel="#occupancyEventsTable" data-filename="occupancy_events">
+          <i class="fa-solid fa-file-excel me-1"></i>Excel
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="occupancyEventsTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Track ID</th>
+            <th>Person</th>
+            <th>Type</th>
+            <th>Direction</th>
+            <th>Occupancy After</th>
+            <th>Confidence</th>
+            <th>Date &amp; Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in events %}
+            {% set e_type = ev.event_type|default('ENTRY')|upper %}
+            {% set p_type = ev.person_type|default('UNKNOWN')|upper %}
+            <tr data-filter-row data-event-type="{{ e_type }}">
+              <td class="fw-semibold fw-semibold-num">#{{ ev.track_id }}</td>
+              <td>
+                <div class="fw-semibold">{{ ev.person_name|default('Unknown Person') }}</div>
+                <div class="small text-body-secondary">{{ ev.person_id|default('UNKNOWN') }}</div>
+              </td>
+              <td>
+                <span class="badge rounded-pill {{ 'badge-soft-success' if p_type == 'KNOWN' else 'badge-soft-warning' }}">{{ p_type }}</span>
+              </td>
+              <td>
+                {% if e_type == 'ENTRY' %}
+                  <span class="badge rounded-pill badge-soft-success"><i class="fa-solid fa-arrow-right-to-bracket me-1"></i>ENTRY</span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-danger"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i>EXIT</span>
+                {% endif %}
+              </td>
+              <td class="fw-bold fw-semibold-num">{{ ev.current_occupancy }}</td>
+              <td class="fw-semibold-num">{{ (ev.confidence|default(0)|float)|round|int }}%</td>
+              <td class="small fw-semibold-num">{{ ev.date }} &middot; {{ ev.time }}</td>
+            </tr>
+          {% endfor %}
+
+          <tr data-empty-row class="{% if events|length > 0 %}d-none{% endif %}">
+            <td colspan="7" class="text-center py-5 text-body-secondary">
+              <i class="fa-solid fa-people-arrows fa-2x mb-2 d-block opacity-50"></i>
+              No occupancy crossing events recorded for the selected period.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

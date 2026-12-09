@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% set active_page = 'attendance' %}
+
+{% block title %}Attendance | AI Human Recognition System{% endblock %}
+{% block page_title %}Daily Attendance &amp; Punctuality Analytics{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Attendance</li>
+{% endblock %}
+
+{% block content %}
+  {% set summary = attendance_summary|default({}) %}
+  {% set records = attendance_records|default([]) %}
+
+  <!-- Daily Attendance Summary KPIs -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #2563eb;">
+        <div class="kpi-label">Total Staff</div>
+        <div class="kpi-value">{{ summary.get('total_employees', 0) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #059669;">
+        <div class="kpi-label">Present</div>
+        <div class="kpi-value text-success">{{ summary.get('present_count', 0) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #dc2626;">
+        <div class="kpi-label">Absent</div>
+        <div class="kpi-value text-danger">{{ summary.get('absent_count', 0) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #10b981;">
+        <div class="kpi-label">On Time</div>
+        <div class="kpi-value text-success">{{ summary.get('on_time_count', 0) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #d97706;">
+        <div class="kpi-label">Late Arrivals</div>
+        <div class="kpi-value text-warning">{{ summary.get('late_count', 0) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card" style="--kpi-accent: #0891b2;">
+        <div class="kpi-label">Attendance Rate</div>
+        <div class="kpi-value">{{ summary.get('attendance_rate', 0.0) }}%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Date Filtering, Employee Search & Export Toolbar -->
+  <div class="surface-card p-3 mb-4" data-filter-table="#attendanceTable" data-count-target="#attendanceVisibleCount">
+    <form method="GET" action="{{ url_for('attendance') }}" class="row g-2 align-items-end">
+      <div class="col-12 col-md-3">
+        <label for="attendanceSearchInput" class="form-label small fw-semibold mb-1">Employee Search</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <input
+            type="search"
+            id="attendanceSearchInput"
+            name="search"
+            class="form-control"
+            placeholder="Name, Employee ID, Dept..."
+            value="{{ search_query|default('') }}"
+            data-filter-search
+          />
+        </div>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label for="attendanceDateFilter" class="form-label small fw-semibold mb-1">Date Filter</label>
+        <input
+          type="date"
+          id="attendanceDateFilter"
+          name="date"
+          class="form-control form-control-sm"
+          value="{{ selected_date|default('') }}"
+          data-filter-date
+        />
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label for="attendanceDeptFilter" class="form-label small fw-semibold mb-1">Department</label>
+        <select id="attendanceDeptFilter" name="department" class="form-select form-select-sm" data-filter-attr="department">
+          <option value="ALL">All Departments</option>
+          {% for dept in departments|default([]) %}
+            <option value="{{ dept }}" {% if selected_department|default('ALL') == dept %}selected{% endif %}>{{ dept }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label for="attendanceStatusFilter" class="form-label small fw-semibold mb-1">Status</label>
+        <select id="attendanceStatusFilter" name="status" class="form-select form-select-sm" data-filter-attr="status">
+          <option value="ALL" {% if selected_status|default('ALL') == 'ALL' %}selected{% endif %}>All Statuses</option>
+          <option value="ON TIME" {% if selected_status|default('') == 'ON TIME' %}selected{% endif %}>On Time</option>
+          <option value="LATE" {% if selected_status|default('') == 'LATE' %}selected{% endif %}>Late</option>
+          <option value="ABSENT" {% if selected_status|default('') == 'ABSENT' %}selected{% endif %}>Absent</option>
+        </select>
+      </div>
+
+      <div class="col-12 col-md-3 d-flex flex-wrap justify-content-md-end gap-2">
+        <button type="submit" class="btn btn-sm btn-primary">
+          <i class="fa-solid fa-filter me-1"></i>Apply
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-filter-reset title="Reset Filters">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-success fw-semibold"
+          data-export-excel="#attendanceTable"
+          data-filename="daily_attendance"
+          data-server-url="{{ url_for('export_attendance_excel', date=selected_date|default(''), search=search_query|default(''), department=selected_department|default('ALL'), status=selected_status|default('ALL')) if url_for is defined else '' }}"
+          data-prefer-server="true"
+        >
+          <i class="fa-solid fa-file-excel me-1"></i>Export to Excel
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          data-export-csv="#attendanceTable"
+          data-filename="daily_attendance"
+          title="Export CSV"
+        >
+          <i class="fa-solid fa-file-csv"></i>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Daily Attendance Table -->
+  <div class="surface-card">
+    <div class="surface-card-header">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-calendar-check text-primary"></i>
+        <span>Daily Attendance Log</span>
+      </h2>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small text-body-secondary">Threshold: <strong>{{ late_threshold|default('09:00:00') }}</strong></span>
+        <span class="badge badge-soft-primary rounded-pill">
+          <span id="attendanceVisibleCount">{{ records|length }}</span> record(s)
+        </span>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="attendanceTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Employee Name</th>
+            <th>Department</th>
+            <th>Position</th>
+            <th>Date</th>
+            <th>Check-In Time</th>
+            <th>Late (min)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+            {% set st = row.status|default('ON TIME')|upper %}
+            <tr
+              data-filter-row
+              data-date="{{ row.date|default('') }}"
+              data-department="{{ row.department|default('Unassigned') }}"
+              data-status="{{ st }}"
+            >
+              <td class="fw-bold text-primary fw-semibold-num">{{ row.employee_id }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="avatar-circle">{{ (row.name or row.employee_id)[:2]|upper }}</span>
+                  <span class="fw-semibold">{{ row.name }}</span>
+                </div>
+              </td>
+              <td>{{ row.department or 'Unassigned' }}</td>
+              <td>{{ row.position or 'Staff' }}</td>
+              <td class="fw-semibold-num">{{ row.date }}</td>
+              <td class="fw-semibold fw-semibold-num">{{ row.time }}</td>
+              <td class="fw-semibold-num">
+                {% if row.late_minutes|default(0)|int > 0 %}
+                  <span class="text-warning fw-semibold">+{{ row.late_minutes }} min</span>
+                {% else %}
+                  <span class="text-body-secondary">0</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if st == 'ON TIME' %}
+                  <span class="badge rounded-pill badge-soft-success"><i class="fa-solid fa-check me-1"></i>ON TIME</span>
+                {% elif st == 'LATE' %}
+                  <span class="badge rounded-pill badge-soft-warning"><i class="fa-regular fa-clock me-1"></i>LATE</span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-danger"><i class="fa-solid fa-xmark me-1"></i>ABSENT</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+
+          <tr data-empty-row class="{% if records|length > 0 %}d-none{% endif %}">
+            <td colspan="8" class="text-center py-5 text-body-secondary">
+              <i class="fa-regular fa-calendar-xmark fa-2x mb-2 d-block opacity-50"></i>
+              No attendance records match the selected date or search criteria.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

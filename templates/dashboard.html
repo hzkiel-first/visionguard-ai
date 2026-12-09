@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% set active_page = 'dashboard' %}
+
+{% block title %}Dashboard | AI Human Recognition System{% endblock %}
+{% block page_title %}Operations &amp; Executive Dashboard{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+{% endblock %}
+
+{% block content %}
+  {% set kpi = kpis|default({}) %}
+  {% set total_emp = kpi.get('total_employees', 0) %}
+  {% set present_today = kpi.get('present_today', 0) %}
+  {% set absent_today = kpi.get('absent_today', 0) %}
+  {% set unknown_faces = kpi.get('unknown_faces', kpi.get('unknown_inside', 0)) %}
+  {% set active_cams = kpi.get('active_cameras', 1) %}
+  {% set total_cams = kpi.get('total_cameras', 2) %}
+  {% set alert_count = kpi.get('active_alerts', active_alert_count|default(0)) %}
+  {% set att_rate = kpi.get('attendance_rate', 0.0) %}
+
+  <!-- Top KPI Cards Row (6 Core Metrics) -->
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #2563eb;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Total Employees</div>
+            <div class="kpi-value">{{ total_emp }}</div>
+            <div class="kpi-sub">Registered workforce</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-primary">
+            <i class="fa-solid fa-users"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #059669;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Present Today</div>
+            <div class="kpi-value text-success">{{ present_today }}</div>
+            <div class="kpi-sub">{{ att_rate }}% attendance rate</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-success">
+            <i class="fa-solid fa-user-check"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #dc2626;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Absent Today</div>
+            <div class="kpi-value text-danger">{{ absent_today }}</div>
+            <div class="kpi-sub">No check-in logged</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-danger">
+            <i class="fa-solid fa-user-xmark"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #d97706;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Unknown Faces</div>
+            <div class="kpi-value text-warning">{{ unknown_faces }}</div>
+            <div class="kpi-sub">Unrecognized detections</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-warning">
+            <i class="fa-solid fa-user-secret"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #0891b2;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Active Cameras</div>
+            <div class="kpi-value">{{ active_cams }}<span class="fs-6 fw-normal text-body-secondary">/{{ total_cams }}</span></div>
+            <div class="kpi-sub">Primary &amp; fallback feed</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-info">
+            <i class="fa-solid fa-video"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+      <div class="kpi-card" style="--kpi-accent: #e11d48;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Security Alerts</div>
+            <div class="kpi-value {{ 'text-danger' if alert_count|int > 0 else '' }}">{{ alert_count }}</div>
+            <div class="kpi-sub">
+              <a href="{{ url_for('security_alerts') }}" class="text-decoration-none">Review incidents &rarr;</a>
+            </div>
+          </div>
+          <div class="kpi-icon-box badge-soft-danger">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Grid: Recent Attendance Table + Live Camera Preview Panel -->
+  <div class="row g-4 mb-4">
+    <!-- Recent Attendance Table -->
+    <div class="col-12 col-xl-7">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-clock-rotate-left text-primary"></i>
+            <span>Recent Attendance</span>
+          </h2>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge badge-soft-primary rounded-pill">{{ kpi.get('date', 'Today') }}</span>
+            <a href="{{ url_for('attendance') }}" class="btn btn-sm btn-outline-primary">
+              Full Report <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
+          </div>
+        </div>
+
+        <div class="table-responsive flex-grow-1">
+          <table class="table corporate-table align-middle">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Department</th>
+                <th>Check-In Time</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for rec in recent_attendance|default([]) %}
+                {% set st = rec.status|default('ON TIME')|upper %}
+                <tr>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      <span class="avatar-circle">{{ (rec.name or rec.employee_id)[:2]|upper }}</span>
+                      <div>
+                        <div class="fw-semibold">{{ rec.name }}</div>
+                        <div class="small text-body-secondary">{{ rec.employee_id }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ rec.department or 'Unassigned' }}</td>
+                  <td class="fw-semibold-num">
+                    {{ rec.time }}
+                    {% if rec.late_minutes|default(0)|int > 0 %}
+                      <div class="small text-warning">+{{ rec.late_minutes }} min</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if st == 'ON TIME' %}
+                      <span class="badge rounded-pill badge-soft-success"><i class="fa-solid fa-check me-1"></i>ON TIME</span>
+                    {% elif st == 'LATE' %}
+                      <span class="badge rounded-pill badge-soft-warning"><i class="fa-regular fa-clock me-1"></i>LATE</span>
+                    {% else %}
+                      <span class="badge rounded-pill badge-soft-danger"><i class="fa-solid fa-xmark me-1"></i>{{ st }}</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% else %}
+                <tr>
+                  <td colspan="4" class="text-center py-5 text-body-secondary">
+                    <i class="fa-regular fa-calendar-xmark fa-2x mb-2 d-block opacity-50"></i>
+                    No recent attendance check-ins recorded yet today.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Camera Preview Panel -->
+    <div class="col-12 col-xl-5">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-video text-info"></i>
+            <span>Live Camera Preview</span>
+          </h2>
+          <div class="d-flex align-items-center gap-2">
+            <select id="cameraSourceSelect" class="form-select form-select-sm" style="width: auto;" aria-label="Select Camera">
+              {% for cam in cameras|default([{'index': 0, 'name': 'Cam #0 - Main Entrance'}, {'index': 1, 'name': 'Cam #1 - Fallback Gate'}]) %}
+                <option value="{{ cam.index }}">{{ cam.name }}</option>
+              {% endfor %}
+            </select>
+            <a href="{{ url_for('recognition') }}" class="btn btn-sm btn-primary">
+              <i class="fa-solid fa-expand me-1"></i>Console
+            </a>
+          </div>
+        </div>
+
+        <div class="p-3 flex-grow-1 d-flex flex-column justify-content-between gap-3">
+          <div class="camera-viewport">
+            <div class="camera-hud-top">
+              <span id="cameraFeedStatusPill" class="hud-pill">
+                <span class="status-dot online"></span>
+                <span>LIVE AI PREVIEW</span>
+              </span>
+              <span class="hud-pill">
+                <i class="fa-solid fa-microchip text-info"></i>
+                <span>YOLOv8 + CLAHE</span>
+              </span>
+            </div>
+
+            <img
+              id="liveCameraStream"
+              src="{{ camera_stream_url|default(url_for('video_feed')) }}"
+              data-stream-base="{{ camera_stream_url|default(url_for('video_feed')) }}"
+              alt="Live AI Surveillance Stream"
+            />
+            <video id="browserWebcamVideo" class="d-none" autoplay playsinline muted></video>
+
+            <div id="cameraOfflinePlaceholder" class="d-none text-center text-light p-4">
+              <i class="fa-solid fa-video-slash fa-2x text-secondary mb-2"></i>
+              <p class="fw-semibold mb-1">Flask Video Stream Standby</p>
+              <p class="small text-secondary mb-3">
+                Connect your backend <code>/video_feed</code> stream or activate local browser webcam for testing.
+              </p>
+              <button type="button" id="useBrowserWebcamBtn" class="btn btn-sm btn-outline-light">
+                <i class="fa-solid fa-camera me-1"></i>Browser Cam
+              </button>
+            </div>
+
+            <div class="camera-hud-bottom">
+              <span class="hud-pill">Occupancy: {{ kpi.get('current_occupancy', 0) }}</span>
+              <span class="hud-pill">Entries: {{ kpi.get('total_entries', 0) }} &middot; Exits: {{ kpi.get('total_exits', 0) }}</span>
+            </div>
+          </div>
+
+          <div class="row g-2 text-center">
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-body-tertiary">
+                <div class="small text-body-secondary">Inside Now</div>
+                <div class="fw-bold fs-5 fw-semibold-num">{{ kpi.get('current_occupancy', 0) }}</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-body-tertiary">
+                <div class="small text-body-secondary">Known Inside</div>
+                <div class="fw-bold fs-5 text-success fw-semibold-num">{{ kpi.get('known_inside', 0) }}</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded-3 border bg-body-tertiary">
+                <div class="small text-body-secondary">Peak Today</div>
+                <div class="fw-bold fs-5 text-primary fw-semibold-num">{{ kpi.get('peak_occupancy', 0) }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Network & Multi-Device Access Status Panel -->
+  {% set net = network_status|default({}) %}
+  <div class="surface-card p-3 mb-4">
+    <div class="row g-3 align-items-center">
+      <div class="col-12 col-lg-3 d-flex align-items-center gap-3">
+        <div class="kpi-icon-box {{ 'badge-soft-success' if net.get('online', True) else 'badge-soft-danger' }}">
+          <i class="fa-solid fa-wifi"></i>
+        </div>
+        <div>
+          <div class="kpi-label mb-1">Network &amp; LAN Status</div>
+          <span class="badge rounded-pill {{ 'badge-soft-success' if net.get('lan_enabled', True) else 'badge-soft-warning' }}">
+            <span class="status-dot {{ 'online' if net.get('online', True) else 'offline' }} me-1"></span>
+            {{ 'ONLINE · MULTI-DEVICE LAN' if net.get('lan_enabled', True) else 'ONLINE · LOCALHOST ONLY' }}
+          </span>
+        </div>
+      </div>
+
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="small text-body-secondary">Local URL</div>
+        <div class="fw-semibold small">
+          <a href="{{ net.get('local_url', 'http://127.0.0.1:5000') }}" class="text-decoration-none">
+            <code>{{ net.get('local_url', 'http://127.0.0.1:5000') }}</code>
+          </a>
+        </div>
+      </div>
+
+      <div class="col-12 col-sm-6 col-lg-3">
+        <div class="small text-body-secondary">LAN URL (PCs, Phones &amp; Tablets)</div>
+        <div class="fw-semibold small">
+          {% if net.get('lan_url') %}
+            <a href="{{ net.get('lan_url') }}" class="text-decoration-none">
+              <code>{{ net.get('lan_url') }}</code>
+            </a>
+          {% else %}
+            <span class="text-body-secondary">No active LAN IP</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-12 col-lg-3 d-flex justify-content-lg-end align-items-center gap-2">
+        <div class="px-3 py-2 rounded-3 border bg-body-tertiary text-center">
+          <div class="small text-body-secondary">Connected Devices</div>
+          <div class="fw-bold fs-5 fw-semibold-num text-primary">{{ net.get('connected_devices', 1) }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Department Attendance Breakdown -->
+  <div class="surface-card">
+    <div class="surface-card-header">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-building-user text-success"></i>
+        <span>Department Attendance Breakdown</span>
+      </h2>
+      <a href="{{ url_for('employees') }}" class="btn btn-sm btn-outline-secondary">
+        <i class="fa-solid fa-users-gear me-1"></i>Manage Workforce
+      </a>
+    </div>
+    <div class="table-responsive">
+      <table class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Department</th>
+            <th>Total Staff</th>
+            <th>Present</th>
+            <th>On Time</th>
+            <th>Late</th>
+            <th>Absent</th>
+            <th style="min-width: 170px;">Attendance Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set dept_stats = kpi.get('department_stats', {}) %}
+          {% for dept, st in dept_stats.items() %}
+            <tr>
+              <td class="fw-semibold">{{ dept }}</td>
+              <td class="fw-semibold-num">{{ st.total }}</td>
+              <td class="text-success fw-semibold fw-semibold-num">{{ st.present }}</td>
+              <td class="fw-semibold-num">{{ st.on_time }}</td>
+              <td class="text-warning fw-semibold-num">{{ st.late }}</td>
+              <td class="text-danger fw-semibold-num">{{ st.absent }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height: 8px;">
+                    <div class="progress-bar bg-primary" style="width: {{ st.attendance_rate }}%;"></div>
+                  </div>
+                  <span class="small fw-semibold fw-semibold-num">{{ st.attendance_rate }}%</span>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7" class="text-center py-4 text-body-secondary">
+                No department attendance metrics available for the current date.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

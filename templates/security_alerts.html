@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% set active_page = 'security_alerts' %}
+
+{% block title %}Security Alerts | AI Human Recognition System{% endblock %}
+{% block page_title %}Security Alerts &amp; Incident Center{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Security Alerts</li>
+{% endblock %}
+
+{% block content %}
+  {% set alert_list = alerts|default([]) %}
+  {% set stats = alert_stats|default({}) %}
+  {% set unknown_cnt = stats.get('unknown_person', 0) %}
+  {% set cam_offline_cnt = stats.get('camera_offline', 0) %}
+  {% set multi_id_cnt = stats.get('multiple_id', 0) %}
+  {% set active_cnt = stats.get('active', active_alert_count|default(0)) %}
+
+  <!-- Security Alert Category Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #dc2626;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Unknown Person Detection</div>
+            <div class="kpi-value text-danger">{{ unknown_cnt }}</div>
+            <div class="kpi-sub">Unrecognized face &amp; snapshots</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-danger">
+            <i class="fa-solid fa-user-secret"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #d97706;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Camera Offline Alert</div>
+            <div class="kpi-value text-warning">{{ cam_offline_cnt }}</div>
+            <div class="kpi-sub">Feed interruption &amp; failover</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-warning">
+            <i class="fa-solid fa-video-slash"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #7c3aed;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Multiple-ID Detection</div>
+            <div class="kpi-value" style="color: #7c3aed;">{{ multi_id_cnt }}</div>
+            <div class="kpi-sub">Conflicting / duplicate identities</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-info">
+            <i class="fa-solid fa-users-viewfinder"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="kpi-card" style="--kpi-accent: #059669;">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="kpi-label">Active Incidents</div>
+            <div class="kpi-value">{{ active_cnt }}</div>
+            <div class="kpi-sub">Requires operator review</div>
+          </div>
+          <div class="kpi-icon-box badge-soft-primary">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camera & Detection Channel Health Strip -->
+  <div class="surface-card p-3 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2">
+        <i class="fa-solid fa-tower-broadcast text-primary"></i>
+        <span class="fw-bold small">Live Detection &amp; Camera Watchdog</span>
+      </div>
+      <div class="d-flex flex-wrap gap-2 small">
+        {% for cam in cameras|default([{'name': 'Cam #0 (Main Entrance)', 'online': True}, {'name': 'Cam #1 (Fallback Gate)', 'online': True}]) %}
+          <span class="badge rounded-pill {{ 'badge-soft-success' if cam.online else 'badge-soft-danger' }} px-3 py-2">
+            <span class="status-dot {{ 'online' if cam.online else 'offline' }} me-1"></span>
+            {{ cam.name }}: {{ 'ONLINE' if cam.online else 'OFFLINE' }}
+          </span>
+        {% endfor %}
+        <span class="badge rounded-pill badge-soft-info px-3 py-2">
+          <i class="fa-solid fa-fingerprint me-1"></i>Multi-ID Guard: ACTIVE
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert History Filter Bar & Table -->
+  <div class="surface-card mb-4">
+    <div class="surface-card-header" data-filter-table="#securityAlertsTable" data-count-target="#alertsVisibleCount">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-clock-rotate-left text-danger"></i>
+        <span>Alert History</span>
+        <span class="badge badge-soft-danger rounded-pill ms-1" id="alertsVisibleCount">{{ alert_list|length }}</span>
+      </h2>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="search" class="form-control form-control-sm" style="width: 190px;" placeholder="Search message, track..." data-filter-search />
+        <select class="form-select form-select-sm" style="width: auto;" data-filter-attr="alert-type" aria-label="Filter by Alert Type">
+          <option value="ALL">All Alert Types</option>
+          <option value="UNKNOWN_PERSON">Unknown Person Detection</option>
+          <option value="CAMERA_OFFLINE">Camera Offline Alert</option>
+          <option value="MULTIPLE_ID">Multiple-ID Detection</option>
+          <option value="SPOOF_ATTEMPT">Anti-Spoofing Alert</option>
+          <option value="CAPACITY_WARNING">Capacity Warning</option>
+        </select>
+        <select class="form-select form-select-sm" style="width: auto;" data-filter-attr="status" aria-label="Filter by Alert Status">
+          <option value="ALL">All Statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="ACKNOWLEDGED">Acknowledged</option>
+          <option value="DISMISSED">Dismissed</option>
+        </select>
+        <input type="date" class="form-control form-control-sm" style="width: auto;" data-filter-date aria-label="Filter by Date" />
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-filter-reset title="Reset Filters">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-success" data-export-csv="#securityAlertsTable" data-filename="security_alerts_history">
+          <i class="fa-solid fa-download me-1"></i>Export
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="securityAlertsTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Alert Type</th>
+            <th>Severity</th>
+            <th>Message &amp; Details</th>
+            <th>Track</th>
+            <th>Date &amp; Time</th>
+            <th>Status</th>
+            <th class="text-end" data-export-ignore>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for alert in alert_list %}
+            {% set a_type = alert.alert_type|default('UNKNOWN_PERSON')|upper %}
+            {% set sev = alert.severity|default('MEDIUM')|upper %}
+            {% set st = alert.status|default('ACTIVE')|upper %}
+            <tr
+              data-filter-row
+              data-alert-type="{{ a_type }}"
+              data-status="{{ st }}"
+              data-date="{{ alert.date|default('') }}"
+            >
+              <td class="fw-semibold fw-semibold-num">#{{ alert.id }}</td>
+              <td>
+                {% if a_type == 'UNKNOWN_PERSON' %}
+                  <span class="badge rounded-pill badge-soft-danger"><i class="fa-solid fa-user-secret me-1"></i>Unknown Person</span>
+                {% elif a_type == 'CAMERA_OFFLINE' %}
+                  <span class="badge rounded-pill badge-soft-warning"><i class="fa-solid fa-video-slash me-1"></i>Camera Offline</span>
+                {% elif 'MULTIPLE' in a_type %}
+                  <span class="badge rounded-pill badge-soft-info"><i class="fa-solid fa-users-viewfinder me-1"></i>Multiple-ID</span>
+                {% elif 'SPOOF' in a_type %}
+                  <span class="badge rounded-pill badge-soft-danger"><i class="fa-solid fa-mask me-1"></i>Spoof Attempt</span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-secondary">{{ a_type|replace('_', ' ') }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if sev in ['CRITICAL', 'HIGH'] %}
+                  <span class="badge text-bg-danger">{{ sev }}</span>
+                {% elif sev == 'MEDIUM' %}
+                  <span class="badge text-bg-warning">{{ sev }}</span>
+                {% else %}
+                  <span class="badge text-bg-secondary">{{ sev }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="fw-semibold">{{ alert.message }}</div>
+                {% if alert.details %}
+                  <div class="small text-body-secondary">{{ alert.details }}</div>
+                {% endif %}
+              </td>
+              <td class="fw-semibold-num">
+                {{ '#' ~ alert.track_id if alert.track_id is not none else '-' }}
+              </td>
+              <td class="small fw-semibold-num">{{ alert.date }} &middot; {{ alert.time }}</td>
+              <td>
+                <span
+                  data-alert-status-badge
+                  class="badge rounded-pill {{ 'badge-soft-danger' if st == 'ACTIVE' else ('badge-soft-success' if st == 'ACKNOWLEDGED' else 'badge-soft-secondary') }}"
+                >
+                  {{ st }}
+                </span>
+              </td>
+              <td class="text-end text-nowrap" data-export-ignore>
+                {% if alert.snapshot_path %}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-info me-1"
+                    title="View Captured Snapshot"
+                    data-bs-toggle="modal"
+                    data-bs-target="#alertSnapshotModal"
+                    data-snapshot-url="{{ alert.snapshot_url|default(alert.snapshot_path) }}"
+                    data-snapshot-title="{{ alert.alert_type|replace('_', ' ') }} (#{{ alert.id }})"
+                    data-snapshot-meta="{{ alert.date }} {{ alert.time }} — {{ alert.message }}"
+                  >
+                    <i class="fa-regular fa-image"></i>
+                  </button>
+                {% endif %}
+                {% if can_manage_alerts|default(True) %}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-success me-1"
+                    title="Acknowledge Alert"
+                    data-alert-action="acknowledge"
+                    data-action-url="{{ url_for('acknowledge_alert', alert_id=alert.id) if url_for is defined else '#' }}"
+                    {% if st != 'ACTIVE' %}disabled{% endif %}
+                  >
+                    <i class="fa-solid fa-check"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    title="Dismiss Alert"
+                    data-alert-action="dismiss"
+                    data-action-url="{{ url_for('dismiss_alert', alert_id=alert.id) if url_for is defined else '#' }}"
+                    {% if st != 'ACTIVE' %}disabled{% endif %}
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+
+          <tr data-empty-row class="{% if alert_list|length > 0 %}d-none{% endif %}">
+            <td colspan="8" class="text-center py-5 text-body-secondary">
+              <i class="fa-solid fa-shield-halved fa-2x mb-2 d-block text-success opacity-75"></i>
+              No security alerts recorded matching the current filters.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Snapshot Preview Modal -->
+  <div class="modal fade" id="alertSnapshotModal" tabindex="-1" aria-labelledby="alertSnapshotTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="alertSnapshotTitle">Security Snapshot</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center">
+          <img id="alertSnapshotImage" src="" alt="Security Incident Snapshot" class="img-fluid rounded-3 border mb-2" style="max-height: 360px;" />
+          <p id="alertSnapshotMeta" class="small text-body-secondary mb-0"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

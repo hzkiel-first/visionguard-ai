@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+{% set active_page = 'employees' %}
+
+{% block title %}Employee Management | AI Human Recognition System{% endblock %}
+{% block page_title %}Employee &amp; Biometric Dataset Management{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Employee Management</li>
+{% endblock %}
+
+{% block content %}
+  {% set emp_list = employees|default([]) %}
+
+  <!-- Header Toolbar & Summary Strip -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <p class="text-body-secondary mb-0 small">
+        Manage registered personnel profiles, department assignments, and facial recognition training datasets.
+      </p>
+    </div>
+    {% if can_manage_employees|default(True) %}
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#uploadFaceModal">
+          <i class="fa-solid fa-images me-1"></i>Upload Face Images
+        </button>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+          <i class="fa-solid fa-user-plus me-1"></i>Add Employee
+        </button>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Search & Department Filter Bar -->
+  <div class="surface-card p-3 mb-4" data-filter-table="#employeesTable" data-count-target="#employeeVisibleCount">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 col-md-5">
+        <div class="input-group">
+          <span class="input-group-text"><i class="fa-solid fa-magnifying-glass text-body-secondary"></i></span>
+          <input
+            type="search"
+            class="form-control"
+            placeholder="Search by Employee ID, Name, Department, or Position..."
+            data-filter-search
+            value="{{ search_query|default('') }}"
+          />
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <select class="form-select" data-filter-attr="department" aria-label="Filter by Department">
+          <option value="ALL">All Departments</option>
+          {% for dept in departments|default([]) %}
+            <option value="{{ dept }}">{{ dept }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select class="form-select" data-filter-attr="enrolled" aria-label="Filter by Face Dataset">
+          <option value="ALL">All Face Datasets</option>
+          <option value="TRAINED">Face Enrolled</option>
+          <option value="PENDING">Needs Images</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex justify-content-md-end gap-2">
+        <button type="button" class="btn btn-outline-secondary w-100" data-filter-reset>
+          <i class="fa-solid fa-rotate-left me-1"></i>Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Employees Directory Table -->
+  <div class="surface-card">
+    <div class="surface-card-header">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-id-card-clip text-primary"></i>
+        <span>Registered Employees</span>
+      </h2>
+      <span class="badge badge-soft-primary rounded-pill">
+        Showing <span id="employeeVisibleCount">{{ emp_list|length }}</span> of {{ emp_list|length }}
+      </span>
+    </div>
+
+    <div class="table-responsive">
+      <table id="employeesTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Full Name</th>
+            <th>Department</th>
+            <th>Position / Role</th>
+            <th>Face Dataset</th>
+            <th class="text-end" data-export-ignore>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for emp in emp_list %}
+            {% set face_cnt = emp.face_count|default(0)|int %}
+            {% set enrolled_flag = 'TRAINED' if face_cnt > 0 else 'PENDING' %}
+            <tr data-filter-row data-department="{{ emp.department|default('Unassigned') }}" data-enrolled="{{ enrolled_flag }}">
+              <td class="fw-bold text-primary fw-semibold-num">{{ emp.employee_id }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="avatar-circle">
+                    {% if emp.photo_url is defined and emp.photo_url %}
+                      <img src="{{ emp.photo_url }}" alt="{{ emp.name }}" />
+                    {% else %}
+                      {{ emp.name[:2]|upper }}
+                    {% endif %}
+                  </span>
+                  <span class="fw-semibold">{{ emp.name }}</span>
+                </div>
+              </td>
+              <td>
+                <span class="badge badge-soft-secondary rounded-pill">{{ emp.department or 'Unassigned' }}</span>
+              </td>
+              <td>{{ emp.position or 'Staff' }}</td>
+              <td>
+                {% if face_cnt > 0 %}
+                  <span class="badge rounded-pill badge-soft-success">
+                    <i class="fa-solid fa-face-smile me-1"></i>{{ face_cnt }} image(s)
+                  </span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-warning">
+                    <i class="fa-solid fa-camera me-1"></i>No face images
+                  </span>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap" data-export-ignore>
+                {% if can_manage_employees|default(True) %}
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-info me-1"
+                    title="Upload Face Images"
+                    data-bs-toggle="modal"
+                    data-bs-target="#uploadFaceModal"
+                    data-emp-id="{{ emp.employee_id }}"
+                    data-emp-name="{{ emp.name }}"
+                    data-upload-url="{{ url_for('upload_face_images', employee_id=emp.employee_id) if url_for is defined else '' }}"
+                  >
+                    <i class="fa-solid fa-camera"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary me-1"
+                    title="Edit Employee"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editEmployeeModal"
+                    data-emp-id="{{ emp.employee_id }}"
+                    data-emp-name="{{ emp.name }}"
+                    data-emp-dept="{{ emp.department|default('') }}"
+                    data-emp-pos="{{ emp.position|default('') }}"
+                    data-edit-url="{{ url_for('edit_employee', employee_id=emp.employee_id) if url_for is defined else '' }}"
+                  >
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-danger"
+                    title="Delete Employee"
+                    data-bs-toggle="modal"
+                    data-bs-target="#deleteEmployeeModal"
+                    data-emp-id="{{ emp.employee_id }}"
+                    data-emp-name="{{ emp.name }}"
+                    data-delete-url="{{ url_for('delete_employee', employee_id=emp.employee_id) if url_for is defined else '' }}"
+                  >
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                {% else %}
+                  <span class="badge badge-soft-secondary">Read Only</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+
+          <tr data-empty-row class="{% if emp_list|length > 0 %}d-none{% endif %}">
+            <td colspan="6" class="text-center py-5 text-body-secondary">
+              <i class="fa-solid fa-users-slash fa-2x mb-2 d-block opacity-50"></i>
+              No matching employees found. Try clearing your filters or add a new employee.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Add Employee Modal -->
+  <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-labelledby="addEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <form method="POST" action="{{ url_for('add_employee') }}" enctype="multipart/form-data">
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />{% endif %}
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold" id="addEmployeeModalLabel">
+              <i class="fa-solid fa-user-plus text-primary me-2"></i>Register New Employee
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="addEmpId" class="form-label fw-semibold small">Employee ID</label>
+                <input type="text" class="form-control" id="addEmpId" name="employee_id" value="{{ next_employee_id|default('Emp001') }}" required />
+              </div>
+              <div class="col-md-8">
+                <label for="addEmpName" class="form-label fw-semibold small">Full Name</label>
+                <input type="text" class="form-control" id="addEmpName" name="name" placeholder="e.g. Abebe Kebede" required />
+              </div>
+              <div class="col-md-6">
+                <label for="addEmpDept" class="form-label fw-semibold small">Department</label>
+                <input type="text" class="form-control" id="addEmpDept" name="department" placeholder="e.g. Engineering" required />
+              </div>
+              <div class="col-md-6">
+                <label for="addEmpPos" class="form-label fw-semibold small">Position</label>
+                <input type="text" class="form-control" id="addEmpPos" name="position" placeholder="e.g. Computer Vision Engineer" required />
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold small">Face Training Images (Optional on creation)</label>
+                <div class="upload-dropzone" data-face-dropzone data-face-input="#addEmpFacesInput" data-face-preview="#addEmpFacePreview" data-face-count="#addEmpFaceCount">
+                  <i class="fa-solid fa-cloud-arrow-up fa-2x text-primary mb-2"></i>
+                  <p class="fw-semibold mb-1 small">Drag &amp; drop face photos here or click to browse</p>
+                  <p class="text-body-secondary small mb-0" id="addEmpFaceCount">0 image(s) selected (JPG / PNG)</p>
+                </div>
+                <input type="file" id="addEmpFacesInput" name="face_images" accept="image/*" multiple class="d-none" />
+                <div id="addEmpFacePreview" class="face-preview-grid mt-2"></div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Save Employee
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Employee Modal -->
+  <div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-labelledby="editEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="editEmployeeForm" method="POST" action="{{ url_for('employees') }}">
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />{% endif %}
+          <input type="hidden" id="editEmpId" name="employee_id" />
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold" id="editEmployeeModalLabel">
+              <i class="fa-solid fa-pen-to-square text-primary me-2"></i>Edit Employee Profile
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label for="editEmpIdDisplay" class="form-label fw-semibold small">Employee ID</label>
+              <input type="text" class="form-control" id="editEmpIdDisplay" disabled />
+            </div>
+            <div class="mb-3">
+              <label for="editEmpName" class="form-label fw-semibold small">Full Name</label>
+              <input type="text" class="form-control" id="editEmpName" name="name" required />
+            </div>
+            <div class="mb-3">
+              <label for="editEmpDept" class="form-label fw-semibold small">Department</label>
+              <input type="text" class="form-control" id="editEmpDept" name="department" required />
+            </div>
+            <div class="mb-0">
+              <label for="editEmpPos" class="form-label fw-semibold small">Position</label>
+              <input type="text" class="form-control" id="editEmpPos" name="position" required />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-check me-1"></i>Update Details
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload Face Images Modal -->
+  <div class="modal fade" id="uploadFaceModal" tabindex="-1" aria-labelledby="uploadFaceModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <form id="uploadFaceForm" method="POST" action="{{ url_for('upload_face_images') }}" enctype="multipart/form-data">
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />{% endif %}
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold" id="uploadFaceModalLabel">
+              <i class="fa-solid fa-images text-info me-2"></i>Upload Face Dataset Images
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="uploadEmpSelect" class="form-label fw-semibold small mb-0">Target Employee</label>
+                <span id="uploadTargetEmployeeBadge" class="badge badge-soft-info rounded-pill">Select Employee</span>
+              </div>
+              <select id="uploadEmpSelect" name="employee_id" class="form-select" required>
+                <option value="" disabled selected>Choose an employee...</option>
+                {% for emp in emp_list %}
+                  <option value="{{ emp.employee_id }}">{{ emp.employee_id }} &mdash; {{ emp.name }} ({{ emp.department or 'Unassigned' }})</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="upload-dropzone" data-face-dropzone data-face-input="#uploadModalFacesInput" data-face-preview="#uploadModalFacePreview" data-face-count="#uploadModalFaceCount">
+              <i class="fa-solid fa-camera-retro fa-2x text-info mb-2"></i>
+              <p class="fw-semibold mb-1">Drop multiple clear front-facing images here</p>
+              <p class="text-body-secondary small mb-0" id="uploadModalFaceCount">0 image(s) selected &middot; Recommended: 10+ samples per person</p>
+            </div>
+            <input type="file" id="uploadModalFacesInput" name="face_images" accept="image/*" multiple required class="d-none" />
+            <div id="uploadModalFacePreview" class="face-preview-grid mt-3"></div>
+
+            <div class="form-check mt-3">
+              <input class="form-check-input" type="checkbox" value="1" id="retrainModelCheck" name="retrain_model" checked />
+              <label class="form-check-label small" for="retrainModelCheck">
+                Automatically retrain LBPH recognizer model (<code>models/face_trainer.yml</code>) after upload
+              </label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-info text-white fw-semibold">
+              <i class="fa-solid fa-upload me-1"></i>Upload &amp; Enroll Faces
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Employee Confirmation Modal -->
+  <div class="modal fade" id="deleteEmployeeModal" tabindex="-1" aria-labelledby="deleteEmployeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="deleteEmployeeForm" method="POST" action="{{ url_for('employees') }}">
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />{% endif %}
+          <input type="hidden" id="deleteEmpId" name="employee_id" />
+          <div class="modal-header border-0">
+            <h5 class="modal-title fw-bold text-danger" id="deleteEmployeeModalLabel">
+              <i class="fa-solid fa-triangle-exclamation me-2"></i>Delete Employee Record
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body pt-0">
+            <p class="mb-2">
+              Are you sure you want to remove <strong id="deleteEmpLabel">this employee</strong>?
+            </p>
+            <p class="small text-body-secondary mb-0">
+              This will delete the employee profile and associated facial recognition training folder from the active dataset.
+            </p>
+          </div>
+          <div class="modal-footer border-0">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-danger">
+              <i class="fa-solid fa-trash me-1"></i>Confirm Delete
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endblock %}

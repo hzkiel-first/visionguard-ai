@@ -1,0 +1,57 @@
+# AI Human Recognition, Attendance & Occupancy Monitoring System
+# Production Configuration (C:\Users\HP\Desktop\Amsalu\AI_Human_Recognition_System)
+
+system:
+  name: "AI Human Recognition System"
+  deployment_mode: "PRODUCTION"
+  version: "3.0"
+  log_level: "INFO"
+
+paths:
+  temp_dir: "config/temp"
+  torchinductor_dir: "config/torchinductor"
+  yolo_config_dir: "config"
+  backups_dir: "database/backups"
+  pending_snapshots_dir: "reports/pending_snapshots"
+
+camera:
+  primary_index: 0
+  fallback_index: 1
+  frame_width: 1040
+  frame_height: 560
+  enable_simulated_fallback: true
+  reconnect_attempts: 5
+  reconnect_cooldown_sec: 1.0
+
+recognition:
+  confidence_threshold: 150.0
+  direct_fallback_threshold: 105.0
+  vote_threshold: 2
+  max_face_attempts: 15
+  clahe_clip_limit: 2.0
+  low_light_luma_threshold: 75.0
+
+occupancy:
+  yolo_conf: 0.35
+  yolo_iou: 0.50
+  yolo_imgsz: 480
+  entry_line_ratio: 0.42
+  exit_line_ratio: 0.58
+  hysteresis_px: 6
+  min_displacement_px: 4
+  crossing_cooldown_sec: 2.0
+
+attendance:
+  work_start_time: "09:00:00"
+  late_threshold: "09:00:00"
+
+security:
+  capacity_limit: 50
+  capacity_warning_ratio: 0.80
+  capture_unknown_snapshots: true
+
+backup:
+  auto_backup_enabled: true
+  interval_hours: 24
+  retention_days: 30
+  max_backups: 50

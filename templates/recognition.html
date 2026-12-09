@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% set active_page = 'recognition' %}
+
+{% block title %}Face Recognition | AI Human Recognition System{% endblock %}
+{% block page_title %}Real-Time Face Recognition Console{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">Face Recognition</li>
+{% endblock %}
+
+{% block content %}
+  {% set events = recognition_events|default([]) %}
+  {% set active_det = current_detection|default(events[0] if events|length > 0 else {}) %}
+  {% set det_conf = (active_det.confidence|default(0)|float)|round|int %}
+  {% set det_known = (active_det.person_type|default('UNKNOWN')|upper == 'KNOWN') %}
+
+  <div class="row g-4 mb-4">
+    <!-- Live Camera Feed (8 cols) -->
+    <div class="col-12 col-xl-8">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-video text-primary"></i>
+            <span>Live AI Recognition Camera Feed</span>
+          </h2>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <select id="cameraSourceSelect" class="form-select form-select-sm" style="width: auto;" aria-label="Camera Source">
+              {% for cam in cameras|default([{'index': 0, 'name': 'Camera #0 (Primary Entrance)'}, {'index': 1, 'name': 'Camera #1 (Fallback Gate)'}]) %}
+                <option value="{{ cam.index }}">{{ cam.name }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" id="toggleCameraFeedBtn" class="btn btn-sm btn-outline-secondary">
+              <i class="fa-solid fa-pause me-1"></i>Pause Feed
+            </button>
+            <button type="button" id="useBrowserWebcamBtn" class="btn btn-sm btn-outline-primary">
+              <i class="fa-solid fa-camera me-1"></i>Browser Cam
+            </button>
+            <button type="button" id="captureSnapshotBtn" class="btn btn-sm btn-primary">
+              <i class="fa-solid fa-camera-retro me-1"></i>Snapshot
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3 flex-grow-1 d-flex flex-column gap-3">
+          <div class="camera-viewport">
+            <div class="camera-hud-top">
+              <span id="cameraFeedStatusPill" class="hud-pill">
+                <span class="status-dot online"></span>
+                <span>LIVE AI STREAM</span>
+              </span>
+              <span class="hud-pill">
+                <i class="fa-solid fa-eye text-info"></i>
+                <span>CLAHE Low-Light Enhancement Active</span>
+              </span>
+            </div>
+
+            <!-- Dual Boundary Reference Overlay -->
+            <div class="camera-boundary-line camera-boundary-entry" title="Entry Boundary (0.42)"></div>
+            <div class="camera-boundary-line camera-boundary-exit" title="Exit Boundary (0.58)"></div>
+
+            <img
+              id="liveCameraStream"
+              src="{{ camera_stream_url|default(url_for('video_feed')) }}"
+              data-stream-base="{{ camera_stream_url|default(url_for('video_feed')) }}"
+              alt="Live Face Recognition Video Feed"
+            />
+            <video id="browserWebcamVideo" class="d-none" autoplay playsinline muted></video>
+
+            <div id="cameraOfflinePlaceholder" class="d-none text-center text-light p-4">
+              <i class="fa-solid fa-video-slash fa-3x text-secondary mb-3"></i>
+              <h3 class="h6 fw-bold mb-1">Camera Feed Standby</h3>
+              <p class="small text-secondary mb-3">
+                Awaiting MJPEG video stream from Flask <code>/video_feed</code>, or click <strong>Browser Cam</strong> to preview using your local webcam.
+              </p>
+            </div>
+
+            <div class="camera-hud-bottom">
+              <span class="hud-pill"><span class="text-success">&#9632;</span> Entry Zone (42%)</span>
+              <span class="hud-pill"><span class="text-danger">&#9632;</span> Exit Zone (58%)</span>
+              <span class="hud-pill">Resolution: 1040 &times; 560</span>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-body-secondary px-1">
+            <span><i class="fa-solid fa-circle-info text-primary me-1"></i>Click any row in the Recognition Log below to inspect that detection's biometric details.</span>
+            <span>LBPH Threshold: <strong>{{ recognition_config.confidence_threshold|default('150.0') if recognition_config is defined else '150.0' }}</strong> &middot; Vote Frames: <strong>{{ recognition_config.vote_threshold|default('2') if recognition_config is defined else '2' }}</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detected Person Information & Confidence Score (4 cols) -->
+    <div class="col-12 col-xl-4">
+      <div class="surface-card h-100 d-flex flex-column">
+        <div class="surface-card-header">
+          <h2 class="surface-card-title">
+            <i class="fa-solid fa-id-badge text-success"></i>
+            <span>Detected Person Information</span>
+          </h2>
+          <span id="detectedStatusBadge" class="badge rounded-pill {{ 'badge-soft-success' if det_known else 'badge-soft-danger' }}">
+            {{ 'VERIFIED EMPLOYEE' if det_known else 'AWAITING DETECTION' }}
+          </span>
+        </div>
+
+        <div class="p-4 flex-grow-1 d-flex flex-column justify-content-between gap-4">
+          <!-- Profile Header -->
+          <div class="d-flex align-items-center gap-3">
+            <div class="avatar-circle" style="width: 68px; height: 68px; font-size: 1.4rem;">
+              {% if active_det.snapshot_url is defined and active_det.snapshot_url %}
+                <img src="{{ active_det.snapshot_url }}" alt="Detected Face" />
+              {% else %}
+                <i class="fa-solid fa-user-check"></i>
+              {% endif %}
+            </div>
+            <div class="min-w-0">
+              <h3 id="detectedPersonName" class="h5 fw-bold mb-1 text-truncate">
+                {{ active_det.person_name|default('No Active Detection') }}
+              </h3>
+              <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span class="badge badge-soft-primary fw-semibold-num" id="detectedPersonId">
+                  {{ active_det.person_id|default('---') }}
+                </span>
+                <span class="text-body-secondary">Track <strong id="detectedTrackId">#{{ active_det.track_id|default('-') }}</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Metadata Details -->
+          <div class="rounded-3 border bg-body-tertiary p-3">
+            <div class="row g-2 small">
+              <div class="col-6">
+                <div class="text-body-secondary">Department</div>
+                <div id="detectedPersonDept" class="fw-semibold">{{ active_det.department|default('---') }}</div>
+              </div>
+              <div class="col-6">
+                <div class="text-body-secondary">Position</div>
+                <div id="detectedPersonPos" class="fw-semibold">{{ active_det.position|default('---') }}</div>
+              </div>
+              <div class="col-6 pt-2">
+                <div class="text-body-secondary">Movement Event</div>
+                <div id="detectedEventDirection" class="fw-semibold">{{ active_det.event_type|default('---') }}</div>
+              </div>
+              <div class="col-6 pt-2">
+                <div class="text-body-secondary">Detected Time</div>
+                <div id="detectedPersonTime" class="fw-semibold fw-semibold-num">{{ active_det.time|default('--:--:--') }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Confidence Score Panel -->
+          <div class="p-3 rounded-3 border">
+            <div class="d-flex justify-content-between align-items-end mb-2">
+              <div>
+                <div class="kpi-label mb-0">Confidence Score</div>
+                <div id="confidenceTierLabel" class="small text-body-secondary">
+                  {% if det_conf >= 80 %}High Match Confidence{% elif det_conf >= 55 %}Moderate Confidence{% else %}Awaiting Verified Match{% endif %}
+                </div>
+              </div>
+              <div id="confidenceScoreValue" class="display-6 fw-bold text-primary fw-semibold-num mb-0" style="line-height: 1;">
+                {{ det_conf }}%
+              </div>
+            </div>
+            <div class="progress confidence-bar">
+              <div
+                id="confidenceScoreBar"
+                class="progress-bar {{ 'bg-success' if det_conf >= 80 else ('bg-warning' if det_conf >= 55 else 'bg-danger') }}"
+                role="progressbar"
+                style="width: {{ det_conf }}%;"
+                aria-valuenow="{{ det_conf }}"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recognition Log Table -->
+  <div class="surface-card">
+    <div class="surface-card-header" data-filter-table="#recognitionLogTable" data-count-target="#recognitionVisibleCount">
+      <h2 class="surface-card-title">
+        <i class="fa-solid fa-list-check text-info"></i>
+        <span>Recognition Log</span>
+        <span class="badge badge-soft-info rounded-pill ms-1" id="recognitionVisibleCount">{{ events|length }}</span>
+      </h2>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="search" class="form-control form-control-sm" style="width: 210px;" placeholder="Search name, ID, track..." data-filter-search />
+        <select class="form-select form-select-sm" style="width: auto;" data-filter-attr="person-type" aria-label="Filter by Person Type">
+          <option value="ALL">All Identifications</option>
+          <option value="KNOWN">Known Employees</option>
+          <option value="UNKNOWN">Unknown Faces</option>
+        </select>
+        <select class="form-select form-select-sm" style="width: auto;" data-filter-attr="event-type" aria-label="Filter by Event Direction">
+          <option value="ALL">All Directions</option>
+          <option value="ENTRY">Entry</option>
+          <option value="EXIT">Exit</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-filter-reset>
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="recognitionLogTable" class="table corporate-table align-middle">
+        <thead>
+          <tr>
+            <th>Track ID</th>
+            <th>Detected Person</th>
+            <th>Department</th>
+            <th>Identity</th>
+            <th>Event</th>
+            <th style="min-width: 150px;">Confidence Score</th>
+            <th>Date &amp; Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in events %}
+            {% set conf_val = (ev.confidence|default(0)|float)|round|int %}
+            {% set p_type = ev.person_type|default('UNKNOWN')|upper %}
+            {% set e_type = ev.event_type|default('ENTRY')|upper %}
+            <tr
+              style="cursor: pointer;"
+              data-filter-row
+              data-recognition-row
+              data-person-type="{{ p_type }}"
+              data-event-type="{{ e_type }}"
+              data-person-name="{{ ev.person_name|default('Unknown Person') }}"
+              data-person-id="{{ ev.person_id|default('UNKNOWN') }}"
+              data-department="{{ ev.department|default('Unassigned') }}"
+              data-position="{{ ev.position|default('Visitor') }}"
+              data-confidence="{{ conf_val }}"
+              data-time="{{ ev.time|default('--:--:--') }}"
+              data-track-id="{{ ev.track_id|default('-') }}"
+            >
+              <td class="fw-semibold fw-semibold-num">#{{ ev.track_id }}</td>
+              <td>
+                <div class="fw-semibold">{{ ev.person_name|default('Unknown Person') }}</div>
+                <div class="small text-body-secondary">{{ ev.person_id|default('UNKNOWN') }}</div>
+              </td>
+              <td>{{ ev.department or 'Visitor / N/A' }}</td>
+              <td>
+                {% if p_type == 'KNOWN' %}
+                  <span class="badge rounded-pill badge-soft-success">KNOWN</span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-danger">UNKNOWN</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if e_type == 'ENTRY' %}
+                  <span class="badge rounded-pill badge-soft-info"><i class="fa-solid fa-arrow-right-to-bracket me-1"></i>ENTRY</span>
+                {% else %}
+                  <span class="badge rounded-pill badge-soft-secondary"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i>EXIT</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height: 7px;">
+                    <div class="progress-bar {{ 'bg-success' if conf_val >= 80 else ('bg-warning' if conf_val >= 55 else 'bg-danger') }}" style="width: {{ conf_val }}%;"></div>
+                  </div>
+                  <span class="small fw-semibold fw-semibold-num">{{ conf_val }}%</span>
+                </div>
+              </td>
+              <td class="small fw-semibold-num">{{ ev.date }} &middot; {{ ev.time }}</td>
+            </tr>
+          {% endfor %}
+
+          <tr data-empty-row class="{% if events|length > 0 %}d-none{% endif %}">
+            <td colspan="7" class="text-center py-5 text-body-secondary">
+              <i class="fa-solid fa-crosshairs fa-2x mb-2 d-block opacity-50"></i>
+              No face recognition events recorded yet.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}
